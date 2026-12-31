@@ -12,3 +12,9 @@ def test_hosts_file(host):
     assert f.exists
     assert f.user == 'root'
     assert f.group == 'root'
+
+
+def test_pwsh_binary(host):
+    pwsh = host.run('/usr/bin/pwsh --version')
+    assert pwsh.rc == 0
+    assert pwsh.stdout.strip().startswith('PowerShell 7.')

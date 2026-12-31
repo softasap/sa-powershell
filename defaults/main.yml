@@ -1,4 +1,43 @@
 ---
 # defaults file for sa-powershell
 
-powershell_version: "6.0.0-alpha.14"
+# PowerShell version family the role provisions.
+# Debian/Ubuntu/RHEL-family: installed from the Microsoft prod repository
+# (packages.microsoft.com) - the repo carries the current stable line, so
+# the installed version is repo-tracked per suite (observed 2026-12-30:
+# ubuntu24.04 -> 7.6.9, debian13 -> 7.6.8, rhel9 -> 7.7.1).
+# Alpine: no distro packages exist; the exact version below is downloaded
+# as the official musl (tar.gz) build from the PowerShell GitHub releases.
+# Legacy role pinned 6.0.0-alpha.14 (dead 2017-era alpha) - bumped.
+powershell_version: "7.7.1"
+
+# Package name from the Microsoft prod repository:
+#   powershell       - stable line
+#   powershell-lts   - LTS line
+# Ignored on Alpine (tarball install).
+powershell_package: "powershell"
+
+# Alpine-only: tarball extraction directory + /usr/bin/pwsh symlink target.
+powershell_install_dir: /opt/powershell
+
+# Microsoft prod repository coordinates per distro (apt path). If your
+# distro version is not listed, extend the map - the role fails loudly
+# instead of guessing.
+powershell_repo:
+  ubuntu:
+    "22.04":
+      base: "https://packages.microsoft.com/ubuntu/22.04/prod"
+      suite: jammy
+    "24.04":
+      base: "https://packages.microsoft.com/ubuntu/24.04/prod"
+      suite: noble
+    "26.04":
+      base: "https://packages.microsoft.com/ubuntu/26.04/prod"
+      suite: resolute
+  debian:
+    "12":
+      base: "https://packages.microsoft.com/debian/12/prod"
+      suite: bookworm
+    "13":
+      base: "https://packages.microsoft.com/debian/13/prod"
+      suite: trixie

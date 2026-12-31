@@ -1,0 +1,107 @@
+---
+# Verify sa-powershell (docker): same checks as the default scenario —
+# package presence, version consistency and the GOLD pwsh round-trip.
+# No systemd-dependent assertions exist for this role (it installs no
+# services), so the docker variant stays identical in substance.
+- name: Verify sa-powershell installation (docker)
+  hosts: all
+  gather_facts: true
+  become: true
+  vars:
+    # verify is a separate play — role defaults are NOT loaded here.
+    powershell_package: powershell
+    powershell_version: "7.7.1"
+  tasks:
+    - name: Verify | Collect installed package facts
+      ansible.builtin.package_facts:
+        manager: auto
+
+    - name: Verify | Assert powershell package present
+      ansible.builtin.assert:
+        that:
+          - powershell_package in ansible_facts.packages
+        fail_msg: "{{ powershell_package }} package is not installed"
+        success_msg: "{{ powershell_package }} package is installed"
+
+    - name: Verify | pwsh --version runs
+      ansible.builtin.command:
+        argv:
+          - /usr/bin/pwsh
+          - --version
+      changed_when: false
+      register: pwsh_version
+
+    - name: Verify | Report observed pwsh version
+      ansible.builtin.debug:
+        msg: "observed {{ pwsh_version.stdout | trim }} on {{ ansible_distribution }} {{ ansible_distribution_version }}"
+
+    - name: Verify | Assert pwsh matches the installed repo package version
+      ansible.builtin.assert:
+        that:
+          - pwsh_version.stdout | trim == 'PowerShell ' ~ (ansible_facts.packages[powershell_package][0].version | regex_replace('-[^-]*$', ''))
+        fail_msg: "pwsh {{ pwsh_version.stdout | trim }} does not match package {{ ansible_facts.packages[powershell_package][0].version }} (repo-tracked)"
+        success_msg: "pwsh binary matches installed package {{ ansible_facts.packages[powershell_package][0].version }} (repo-tracked)"
+
+    # --- GOLD: pwsh actually executes real code (runtime + fs + crypto + JSON) ---
+    - name: Verify | Generate unique gold payload
+      ansible.builtin.set_fact:
+        gold_payload: "sa-powershell-gold-{{ inventory_hostname }}-{{ ansible_date_time.iso8601 }}-{{ 100000 | random }}"
+
+    - name: Verify | Compute expected sha256 on the control side
+      ansible.builtin.set_fact:
+        gold_expected_hash: "{{ gold_payload | hash('sha256') }}"
+
+    - name: Verify | Install gold PowerShell script
+      ansible.builtin.copy:
+        content: |
+          param(
+              [string]$Payload,
+              [string]$File
+          )
+          Set-Content -Path $File -Value $Payload -NoNewline
+          $roundtrip = Get-Content -Path $File -Raw
+          if ($roundtrip -ne $Payload) { Write-Output 'ROUNDTRIP_MISMATCH'; exit 2 }
+          $hash = (Get-FileHash -Algorithm SHA256 -Path $File).Hash.ToLowerInvariant()
+          @{ payload = $roundtrip; sha256 = $hash } | ConvertTo-Json -Compress
+          Remove-Item -Path $File -Force
+        dest: /tmp/sa-powershell-gold.ps1
+        mode: "0755"
+
+    - name: Verify | GOLD run real PowerShell code (fs write/read round-trip + sha256 + JSON)
+      ansible.builtin.command:
+        argv:
+          - /usr/bin/pwsh
+          - -NoProfile
+          - -NonInteractive
+          - -File
+          - /tmp/sa-powershell-gold.ps1
+          - "{{ gold_payload }}"
+          - "/tmp/sa-powershell-gold-{{ inventory_hostname }}.txt"
+      changed_when: false
+      register: gold_run
+
+    - name: Verify | Parse gold JSON result (PowerShell -> Ansible JSON round-trip)
+      ansible.builtin.set_fact:
+        gold_result: "{{ gold_run.stdout | from_json }}"
+
+    - name: Verify | Assert gold payload survives the fs round-trip
+      ansible.builtin.assert:
+        that:
+          - gold_result.payload == gold_payload
+        fail_msg: "payload round-trip mismatch: {{ gold_result.payload }}"
+        success_msg: "payload round-trip intact"
+
+    - name: Verify | Assert gold hash equals the independently computed value
+      ansible.builtin.assert:
+        that:
+          - gold_result.sha256 == gold_expected_hash
+        fail_msg: "pwsh sha256 {{ gold_result.sha256 }} != control-side expected {{ gold_expected_hash }}"
+        success_msg: "pwsh computed sha256 matches control-side sha256 — real execution proven"
+
+    - name: Verify | Clean up gold artifacts
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: absent
+      with_items:
+        - /tmp/sa-powershell-gold.ps1
+        - "/tmp/sa-powershell-gold-{{ inventory_hostname }}.txt"

@@ -1,27 +1,22 @@
 ---
-# tasks file for sa-d
-
-- name: Powershell | Check if my_package is installed
-  command: rpm -q powershell
-  register: powershell_check_rpm
-  become: yes
-  failed_when: powershell_check_rpm.rc > 1
-  changed_when: powershell_check_rpm.rc == 1
-  tags:
-    -powershell
-    -skip_ansible_lint
-
-- name: Powershell | download package
-  get_url:
-    url="https://github.com/PowerShell/PowerShell/releases/download/v{{ powershell_version }}/powershell-{{ powershell_version.replace('-','_') }}-1.el7.centos.x86_64.rpm"
-    dest="/tmp/powershell.rpm"
-  when: powershell_check_rpm.rc == 1
-  tags:
-    -powershell
-
-- name: Powershell | install package
-  yum: name="/tmp/powershell.rpm" state="present"
+# EL family (Rocky/Alma/RHEL): current official route - Microsoft prod
+# yum repository, mirrored from the official
+# https://packages.microsoft.com/config/rhel/9/prod.repo
+- name: Powershell | Add Microsoft prod yum repository
+  ansible.builtin.yum_repository:
+    name: packages-microsoft-com-prod
+    description: Microsoft Production
+    baseurl: "https://packages.microsoft.com/rhel/{{ ansible_distribution_major_version }}/prod/"
+    enabled: true
+    gpgcheck: true
+    repo_gpgcheck: true
+    sslverify: true
+    gpgkey: "https://packages.microsoft.com/keys/microsoft.asc"
+    state: present
   become: true
-  when: powershell_check_rpm.rc == 1
-  tags:
-    -powershell
+
+- name: Powershell | Install powershell package
+  ansible.builtin.package:
+    name: "{{ powershell_package }}"
+    state: present
+  become: true
