@@ -1,9 +1,21 @@
 ---
 # tasks file for sa-powershell
 
-  - include: tasks_powershell.yml
-    when: ansible_distribution == 'Debian' or ansible_distribution == 'Ubuntu'
+# Debian/Ubuntu: Microsoft prod apt repository (legacy role downloaded
+# pinned GitHub .deb packages built for ubuntu 14.04/16.04 - dead path,
+# upgraded to the current official install route).
+- name: Powershell | Install from Microsoft apt repository
+  ansible.builtin.include_tasks: tasks_powershell.yml
+  when: ansible_pkg_mgr == 'apt'
 
-  - include: tasks_powershell_rpm.yml
-    when: ansible_distribution == 'CentOS' or ansible_distribution == 'Red Hat Enterprise Linux'
+# EL family (Rocky/Alma/RHEL): Microsoft prod yum repository (legacy role
+# downloaded a pinned el7 .rpm from GitHub releases - dead path, upgraded).
+- name: Powershell | Install from Microsoft yum repository
+  ansible.builtin.include_tasks: tasks_powershell_rpm.yml
+  when: ansible_pkg_mgr in ['yum', 'dnf']
 
+# Alpine: Microsoft ships official musl (tar.gz) builds on GitHub releases;
+# legacy role had no alpine path at all (travis matrix had it commented out).
+- name: Powershell | Install official musl build
+  ansible.builtin.include_tasks: tasks_powershell_alpine.yml
+  when: ansible_os_family == 'Alpine'

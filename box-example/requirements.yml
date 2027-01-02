@@ -1,0 +1,5 @@
+---
+roles:
+  - name: softasap.sa-powershell
+    src: https://github.com/softasap/sa-powershell.git
+    version: master
