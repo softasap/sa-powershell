@@ -1,0 +1,47 @@
+---
+# Alpine: Microsoft publishes official musl (tar.gz) builds on the
+# PowerShell GitHub releases - no distro packages exist. Dependency list
+# per the official alpine install docs.
+- name: Powershell | Install runtime dependencies
+  ansible.builtin.package:
+    name:
+      - ca-certificates
+      - less
+      - ncurses-terminfo-base
+      - ncurses-terminfo
+      - ncurses-libs
+      - libgcc
+      - libstdc++
+      - zlib
+      - icu-libs
+    state: present
+  become: true
+
+- name: Powershell | Download official musl build
+  ansible.builtin.get_url:
+    url: "https://github.com/PowerShell/PowerShell/releases/download/v{{ powershell_version }}/powershell-{{ powershell_version }}-linux-musl-x64.tar.gz"
+    dest: "/tmp/powershell-{{ powershell_version }}-linux-musl-x64.tar.gz"
+    mode: "0644"
+  become: true
+
+- name: Powershell | Create install directory
+  ansible.builtin.file:
+    path: "{{ powershell_install_dir }}"
+    state: directory
+    mode: "0755"
+  become: true
+
+- name: Powershell | Extract official musl build
+  ansible.builtin.unarchive:
+    src: "/tmp/powershell-{{ powershell_version }}-linux-musl-x64.tar.gz"
+    dest: "{{ powershell_install_dir }}"
+    remote_src: true
+    creates: "{{ powershell_install_dir }}/pwsh"
+  become: true
+
+- name: Powershell | Symlink pwsh onto PATH
+  ansible.builtin.file:
+    src: "{{ powershell_install_dir }}/pwsh"
+    dest: /usr/bin/pwsh
+    state: link
+  become: true

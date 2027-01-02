@@ -1,2 +1,6 @@
 ---
 # handlers file for sa-powershell
+- name: Refresh apt lists after repository change
+  ansible.builtin.apt:
+    update_cache: true
+  become: true
